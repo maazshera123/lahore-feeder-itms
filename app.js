@@ -5,7 +5,7 @@ const WS_URL = 'ws://localhost:3000';
 const S = { routes: [], buses: [], alerts: [], map: null, markers: {}, view: 'dashboard', live: false };
 const COLORS = ['#38bdf8','#f472b6','#a3e635','#fb923c','#c084fc','#2dd4bf','#facc15','#f87171','#60a5fa','#34d399','#e879f9','#fbbf24','#4ade80','#f97316'];
 const DRIVERS = ['M. Aslam','Tariq Mehmood','Shahid Iqbal','Nadeem Khan','Imran Butt','Waqas Ali','Rizwan Ahmed','Asif Javed','Kashif Raza','Bilal Hussain'];
-
+const busSvg = c => <svg width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="2" width="18" height="18" rx="4" fill="${c}" stroke="#fff" stroke-width="1.5"/><rect x="6" y="5" width="12" height="7" rx="1" fill="#0b1220" opacity=".85"/><circle cx="7.5" cy="16" r="1.6" fill="#fff"/><circle cx="16.5" cy="16" r="1.6" fill="#fff"/><rect x="6" y="20" width="3" height="2.5" rx="1" fill="${c}"/><rect x="15" y="20" width="3" height="2.5" rx="1" fill="${c}"/></svg>;
 async function init() {
   const data = await (await fetch('routes.json')).json();
   S.routes = data.routes.map((r, i) => ({ speed: 18, headway: 5, phase: '-', type: 'Feeder', ...r, color: COLORS[i % COLORS.length], path: buildPath(r) }));
@@ -53,8 +53,7 @@ function tick() {
   S.buses.forEach(b => {
     const r = S.routes.find(x => x.id === b.route), pos = pointAt(r.path, b.t);
     if (!S.markers[b.id]) {
-      S.markers[b.id] = L.marker(pos, { icon: L.divIcon({ className: '', html: `<div class="bus-icon" style="background:${r.color}"></div>`, iconSize: [14, 14] }) }).addTo(S.map);
-    }
+S.markers[b.id] = L.marker(pos, { icon: L.divIcon({ className: '', html: busSvg(r.color), iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(S.map);    }
     S.markers[b.id].setLatLng(pos).bindTooltip(`${b.id} · ${r.id} · ${b.speed} km/h · ${b.status}`);
   });
   renderKPIs(); renderAlerts(); renderLive(); renderFleet();
