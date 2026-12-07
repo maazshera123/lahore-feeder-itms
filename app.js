@@ -1,0 +1,137 @@
+// Lahore Feeder Bus ITMS – frontend (works standalone on GitHub Pages; connects to backend if running)
+const TIME_SCALE = 60;          // 1 real sec = 60 sim sec
+const TICK_MS = 2000;
+const WS_URL = 'ws://localhost:3000';
+const S = { routes: [], buses: [], alerts: [], map: null, markers: {}, view: 'dashboard', live: false };
+const COLORS = ['#38bdf8','#f472b6','#a3e635','#fb923c','#c084fc','#2dd4bf','#facc15','#f87171','#60a5fa','#34d399','#e879f9','#fbbf24','#4ade80','#f97316'];
+const DRIVERS = ['M. Aslam','Tariq Mehmood','Shahid Iqbal','Nadeem Khan','Imran Butt','Waqas Ali','Rizwan Ahmed','Asif Javed','Kashif Raza','Bilal Hussain'];
+
+async function init() {
+  const data = await (await fetch('routes.json')).json();
+  S.routes = data.routes.map((r, i) => ({ ...r, color: COLORS[i % COLORS.length], path: buildPath(r) }));
+  buildMap(); spawnBuses(); renderRoutes(); bindNav(); connectBackend();
+  setInterval(tick, TICK_MS); setInterval(() => clock.textContent = new Date().toLocaleString('en-PK'), 1000);
+  tick();
+}
+
+// Straight-line path with stops interpolated between endpoints (prototype; replace with real geometry)
+function buildPath(r) {
+  const n = r.stops.length + 1, p = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, j = (i && i < n) ? (Math.sin(i * 7.3) * 0.004) : 0;
+    p.push([r.from[0] + (r.to[0] - r.from[0]) * t + j, r.from[1] + (r.to[1] - r.from[1]) * t - j]);
+  }
+  return p;
+}
+function pointAt(path, t) {
+  const seg = Math.min(Math.floor(t * (path.length - 1)), path.length - 2), lt = t * (path.length - 1) - seg;
+  const a = path[seg], b = path[seg + 1];
+  return [a[0] + (b[0] - a[0]) * lt, a[1] + (b[1] - a[1]) * lt];
+}
+
+function buildMap() {
+  S.map = L.map('map', { zoomControl: true }).setView([31.54, 74.32], 12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO' }).addTo(S.map);
+  S.routes.forEach(r => {
+    L.polyline(r.path, { color: r.color, weight: 3, opacity: .7 }).addTo(S.map).bindTooltip(`${r.id} ${r.name}`);
+    r.path.forEach((p, i) => { if (i && i < r.path.length - 1) L.circleMarker(p, { radius: 3, color: r.color, fillOpacity: 1 }).addTo(S.map).bindTooltip(r.stops[i - 1]); });
+  });
+}
+
+function spawnBuses() {
+  let n = 1;
+  S.routes.forEach(r => {
+    for (let i = 0; i < r.buses; i++) {
+      const id = `LFB-${String(n++).padStart(3, '0')}`;
+      S.buses.push({ id, route: r.id, type: r.bus, driver: DRIVERS[n % DRIVERS.length], t: i / r.buses, dir: i % 2 ? -1 : 1,
+        speed: 18, status: 'In Service', trips: 0, km: 0 });
+    }
+  });
+}
+
+function tick() {
+  if (!S.live) simulate();
+  S.buses.forEach(b => {
+    const r = S.routes.find(x => x.id === b.route), pos = pointAt(r.path, b.t);
+    if (!S.markers[b.id]) {
+      S.markers[b.id] = L.marker(pos, { icon: L.divIcon({ className: '', html: `<div class="bus-icon" style="background:${r.color}"></div>`, iconSize: [14, 14] }) }).addTo(S.map);
+    }
+    S.markers[b.id].setLatLng(pos).bindTooltip(`${b.id} · ${r.id} · ${b.speed} km/h · ${b.status}`);
+  });
+  renderKPIs(); renderAlerts(); renderLive(); renderFleet();
+}
+
+function simulate() {
+  const dtH = TICK_MS / 1000 * TIME_SCALE / 3600;
+  S.buses.forEach(b => {
+    const r = S.routes.find(x => x.id === b.route);
+    if (b.status === 'Breakdown') { b.speed = 0; if (Math.random() < .05) b.status = 'In Service'; return; }
+    b.speed = Math.max(0, Math.round(18 + (Math.random() - .5) * 14));
+    const d = b.speed * dtH; b.km += d; b.t += (d / r.km) * b.dir;
+    if (b.t >= 1 || b.t <= 0) { b.t = Math.min(1, Math.max(0, b.t)); b.dir *= -1; b.trips++; }
+    if (b.speed > 28) addAlert('Speeding', b, `${b.speed} km/h (limit 25)`, 'warn');
+    if (Math.random() < .002) { b.status = 'Breakdown'; addAlert('Breakdown', b, 'Driver reported mechanical fault', 'bad'); }
+    if (Math.random() < .001) addAlert('Off-route', b, 'Deviated >150 m from corridor', 'warn');
+  });
+  // bunching: two same-direction buses on one route within ~2% of route length
+  S.routes.forEach(r => {
+    const bs = S.buses.filter(b => b.route === r.id).sort((a, b) => a.t - b.t);
+    for (let i = 1; i < bs.length; i++) if (bs[i].dir === bs[i-1].dir && bs[i].t - bs[i-1].t < .02 && Math.random() < .15)
+      addAlert('Bunching', bs[i], `Too close to ${bs[i-1].id}; hold at next stop`, 'info');
+  });
+}
+
+function addAlert(type, b, detail, sev) {
+  S.alerts.unshift({ time: new Date(), type, bus: b.id, route: b.route, detail, sev });
+  if (S.alerts.length > 200) S.alerts.pop();
+}
+
+function renderKPIs() {
+  const active = S.buses.filter(b => b.status === 'In Service').length;
+  const avg = (S.buses.reduce((a, b) => a + b.speed, 0) / S.buses.length).toFixed(1);
+  const onTime = (92 - S.alerts.filter(a => a.type === 'Bunching' && Date.now() - a.time < 60000).length * .5).toFixed(1);
+  const km = Math.round(S.buses.reduce((a, b) => a + b.km, 0));
+  kpis.innerHTML = [['Buses in service', `${active}/${S.buses.length}`], ['Routes operating', S.routes.length], ['Avg speed', `${avg} km/h`],
+    ['On-time %', `${onTime}%`], ['Open alerts (1h)', S.alerts.filter(a => Date.now() - a.time < 3600000).length], ['Km today', km.toLocaleString()]]
+    .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+}
+function renderAlerts() {
+  const f = alertFilter.value, rows = S.alerts.filter(a => !f || a.type === f);
+  recentAlerts.innerHTML = S.alerts.slice(0, 8).map(a => `<div class="alert ${a.sev}"><b>${a.type}</b> — ${a.bus} (${a.route})<small>${a.detail} · ${a.time.toLocaleTimeString()}</small></div>`).join('') || '<small>No alerts</small>';
+  alertsTable.innerHTML = rows.slice(0, 100).map(a => `<tr><td>${a.time.toLocaleTimeString()}</td><td>${a.type}</td><td>${a.bus}</td><td>${a.route}</td><td>${a.detail}</td><td><span class="tag ${a.sev}">${a.sev.toUpperCase()}</span></td></tr>`).join('');
+}
+function renderRoutes() {
+  routesTable.innerHTML = S.routes.map(r => `<tr><td><span class="tag" style="background:${r.color}22;color:${r.color}">${r.id}</span></td><td>${r.name}</td><td>${r.bus}</td><td>${r.km}</td><td>${r.rtt}</td><td>5 min</td><td>${r.buses}</td><td style="color:var(--muted)">${r.stops.join(' → ')}</td></tr>`).join('');
+  liveRoute.innerHTML += S.routes.map(r => `<option>${r.id}</option>`).join('');
+}
+function renderLive() {
+  const f = liveRoute.value;
+  liveTable.innerHTML = S.buses.filter(b => !f || b.route === f).slice(0, 60).map(b => `<tr><td>${b.id}</td><td>${b.route}</td><td>${b.speed}</td><td>${tag(b.status)}</td></tr>`).join('');
+}
+function renderFleet() {
+  const q = fleetSearch.value.toLowerCase();
+  fleetTable.innerHTML = S.buses.filter(b => !q || `${b.id} ${b.route} ${b.driver}`.toLowerCase().includes(q)).slice(0, 80)
+    .map(b => `<tr><td>${b.id}</td><td>${b.type}</td><td>${b.route}</td><td>${b.driver}</td><td>${b.trips}</td><td>${b.km.toFixed(1)}</td><td>${tag(b.status)}</td></tr>`).join('');
+}
+const tag = s => `<span class="tag ${s === 'In Service' ? 'ok' : s === 'Breakdown' ? 'bad' : 'warn'}">${s}</span>`;
+
+function bindNav() {
+  document.querySelectorAll('nav button').forEach(btn => btn.onclick = () => {
+    document.querySelectorAll('nav button,.view').forEach(e => e.classList.remove('active'));
+    btn.classList.add('active'); document.getElementById(btn.dataset.view).classList.add('active');
+    const host = btn.dataset.view === 'live' ? mapHost : document.querySelector('#dashboard .card');
+    host.appendChild(document.getElementById('map')); setTimeout(() => S.map.invalidateSize(), 50);
+  });
+  [liveRoute, alertFilter, fleetSearch].forEach(e => e.oninput = tick);
+}
+
+// Optional backend: receives {buses:[{id,t,dir,speed,status}], alerts:[...]}
+function connectBackend() {
+  try {
+    const ws = new WebSocket(WS_URL);
+    ws.onopen = () => { S.live = true; mode.textContent = 'LIVE · backend'; mode.style.color = '#86efac'; };
+    ws.onmessage = e => { const d = JSON.parse(e.data); d.buses?.forEach(u => Object.assign(S.buses.find(b => b.id === u.id) || {}, u)); d.alerts?.forEach(a => S.alerts.unshift({ ...a, time: new Date(a.time) })); };
+    ws.onclose = ws.onerror = () => { S.live = false; mode.textContent = 'SIMULATION'; };
+  } catch { S.live = false; }
+}
+init();
