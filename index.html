@@ -3,90 +3,220 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lahore Feeder Bus ITMS – Control Room</title>
+<title>Lahore ITMS — Feeder Bus Operations Control Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-:root{--bg:#0b1220;--panel:#121c2e;--line:#22304a;--text:#e6edf7;--muted:#8a9bb8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--accent:#38bdf8}
+:root{
+  --bg:#0a0f1a;--bg2:#0e1522;--panel:#111a2b;--panel2:#15203a;--line:#1f2b44;--line2:#2a3858;
+  --text:#e8eefb;--muted:#8b9bbd;--dim:#5b6b8f;
+  --ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--info:#38bdf8;--accent:#3b82f6;--accent2:#60a5fa;
+  --shadow:0 10px 30px rgba(0,0,0,.35);--r:14px
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);display:grid;grid-template-columns:220px 1fr;grid-template-rows:56px 1fr;height:100vh}
-header{grid-column:1/3;display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--panel);border-bottom:1px solid var(--line)}
-header h1{font-size:16px;font-weight:600}header h1 span{color:var(--accent)}
-#clock{font-variant-numeric:tabular-nums;color:var(--muted)}
-#mode{font-size:12px;padding:4px 10px;border-radius:999px;background:#1e293b;color:var(--muted)}
-nav{background:var(--panel);border-right:1px solid var(--line);padding:16px 10px}
-nav button{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:4px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-size:14px}
-nav button.active,nav button:hover{background:#1b2740;color:var(--text)}
-main{padding:16px;overflow:auto}
-.view{display:none}.view.active{display:block}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
-.kpi .l{font-size:12px;color:var(--muted)}.kpi .v{font-size:26px;font-weight:600;margin-top:4px}
-.grid{display:grid;grid-template-columns:2fr 1fr;gap:12px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.card h3{font-size:13px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
-#map{height:520px;border-radius:8px}
-  .dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
-th{color:var(--muted);font-weight:500}
-.tag{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
-.ok{background:#14532d;color:#86efac}.warn{background:#78350f;color:#fde68a}.bad{background:#7f1d1d;color:#fecaca}.info{background:#1e3a5f;color:#93c5fd}
-.alert{padding:8px;border-left:3px solid var(--warn);background:#172033;border-radius:4px;margin-bottom:6px;font-size:13px}
-.alert.bad{border-color:var(--bad)}.alert.info{border-color:var(--accent)}
-.alert small{color:var(--muted);display:block}
-input,select{background:#0f172a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:8px}
-.bus-icon{width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.6)}
-@media(max-width:900px){body{grid-template-columns:1fr}nav{display:flex;overflow-x:auto}nav button{width:auto}.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+html,body{height:100%}
+body{font-family:Inter,system-ui,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#15264a 0%,var(--bg) 55%);color:var(--text);display:grid;grid-template-columns:248px 1fr;grid-template-rows:64px 1fr 32px;height:100vh;overflow:hidden}
+a{color:inherit}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#273352;border-radius:8px}
+
+/* ---------- Top bar ---------- */
+header{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 20px;background:linear-gradient(180deg,#0f182b,#0c1322);border-bottom:1px solid var(--line);z-index:5}
+.brand{display:flex;align-items:center;gap:12px;min-width:228px}
+.brand .logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#38bdf8);display:grid;place-items:center;box-shadow:0 6px 18px rgba(59,130,246,.35)}
+.brand h1{font-size:15px;font-weight:700;letter-spacing:.2px;line-height:1.1}
+.brand h1 small{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:3px;letter-spacing:.6px;text-transform:uppercase}
+.topsearch{flex:1;max-width:520px;display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;color:var(--dim);font-size:13px}
+.topsearch input{flex:1;background:transparent;border:0;outline:0;color:var(--text);font:inherit}
+.spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.35)}70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+#mode{font-family:'JetBrains Mono',monospace;letter-spacing:.5px}
+#clock{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.user{display:flex;align-items:center;gap:10px;padding-left:14px;border-left:1px solid var(--line)}
+.user .av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#f59e0b,#ef4444);display:grid;place-items:center;font-weight:700;font-size:13px}
+.user .nm{font-size:13px;font-weight:600;line-height:1.1}.user .nm small{display:block;color:var(--muted);font-weight:500;font-size:11px;margin-top:2px}
+
+/* ---------- Sidebar ---------- */
+nav{background:var(--bg2);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+nav .sec{font-size:10.5px;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);padding:14px 10px 6px;font-weight:600}
+nav button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 12px;border:0;border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:13.5px;font-weight:500;transition:.15s}
+nav button svg{width:18px;height:18px;flex:none;opacity:.85}
+nav button:hover{background:#172238;color:var(--text)}
+nav button.active{background:linear-gradient(90deg,rgba(59,130,246,.22),rgba(59,130,246,.06));color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+nav button .cnt{margin-left:auto;font-size:11px;background:var(--bad);color:#fff;padding:2px 7px;border-radius:999px;font-weight:700;min-width:22px;text-align:center}
+nav .sys{margin-top:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:12px;color:var(--muted)}
+nav .sys b{display:block;color:var(--text);font-size:12.5px;margin-bottom:8px}
+nav .sys .row{display:flex;justify-content:space-between;padding:4px 0;border-top:1px dashed var(--line)}
+nav .sys .row:first-of-type{border-top:0}
+.okt{color:var(--ok);font-weight:600}
+
+/* ---------- Main ---------- */
+main{padding:18px 20px;overflow:auto}
+.view{display:none;animation:fade .25s ease}.view.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap}
+.ph h2{font-size:20px;font-weight:700;letter-spacing:-.2px}
+.ph p{color:var(--muted);font-size:13px;margin-top:4px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.btn.primary{background:linear-gradient(135deg,#2563eb,#3b82f6);border-color:transparent;box-shadow:0 6px 16px rgba(59,130,246,.3)}
+
+/* KPI cards */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-bottom:18px}
+.kpi{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;overflow:hidden;box-shadow:var(--shadow)}
+.kpi:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--accent),var(--info))}
+.kpi:nth-child(2):before{background:linear-gradient(90deg,#a78bfa,#c084fc)}
+.kpi:nth-child(3):before{background:linear-gradient(90deg,#2dd4bf,#34d399)}
+.kpi:nth-child(4):before{background:linear-gradient(90deg,#22c55e,#a3e635)}
+.kpi:nth-child(5):before{background:linear-gradient(90deg,#f59e0b,#ef4444)}
+.kpi:nth-child(6):before{background:linear-gradient(90deg,#f472b6,#fb923c)}
+.kpi .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.kpi .v{font-size:28px;font-weight:700;margin-top:8px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+
+/* Cards / grid */
+.grid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(300px,1fr);gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:0;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.card h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.015)}
+.card h3 .right{margin-left:auto;display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-weight:500}
+.card .body{padding:14px 16px;overflow:auto}
+.legend{display:flex;gap:10px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+.legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+#map{height:560px;width:100%}
+#mapHost{min-height:560px}
+.leaflet-container{background:#0a0f1a;font-family:inherit}
+.leaflet-control-zoom a{background:#15203a!important;color:#e8eefb!important;border-color:#2a3858!important}
+.leaflet-tooltip{background:#0e1522;color:#e8eefb;border:1px solid #2a3858;border-radius:8px;font-size:12px;box-shadow:var(--shadow)}
+.leaflet-tooltip-top:before{border-top-color:#2a3858}
+.dark-tiles{filter:invert(1) hue-rotate(185deg) brightness(.78) contrast(.95) saturate(.75)}
+
+/* Alerts */
+#recentAlerts{display:flex;flex-direction:column;gap:8px;max-height:560px;overflow:auto;padding:14px}
+.alert{position:relative;padding:10px 12px 10px 14px;border-left:3px solid var(--warn);background:var(--bg2);border-radius:10px;font-size:13px;border-top:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.alert.bad{border-left-color:var(--bad)}.alert.info{border-left-color:var(--info)}.alert.warn{border-left-color:var(--warn)}
+.alert b{font-weight:600}
+.alert small{color:var(--muted);display:block;margin-top:4px;font-size:12px}
+
+/* Tables */
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+thead th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;text-align:left;padding:11px 12px;border-bottom:1px solid var(--line2);z-index:1}
+tbody td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr:hover td{background:rgba(59,130,246,.06)}
+tbody tr:nth-child(even) td{background:rgba(255,255,255,.012)}
+.tag{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px;font-family:'JetBrains Mono',monospace}
+.ok{background:rgba(34,197,94,.15);color:#86efac;border:1px solid rgba(34,197,94,.35)}
+.warn{background:rgba(245,158,11,.15);color:#fde68a;border:1px solid rgba(245,158,11,.35)}
+.bad{background:rgba(239,68,68,.15);color:#fecaca;border:1px solid rgba(239,68,68,.35)}
+.info{background:rgba(56,189,248,.15);color:#bae6fd;border:1px solid rgba(56,189,248,.35)}
+
+/* Controls */
+input,select{background:var(--bg2);color:var(--text);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font:inherit;font-size:13px;outline:0}
+input:focus,select:focus{border-color:var(--accent)}
+.toolbar{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.012);flex-wrap:wrap}
+.toolbar .hint{color:var(--dim);font-size:12px;margin-left:auto}
+.scroll{max-height:calc(100vh - 300px);overflow:auto}
+
+/* Footer */
+footer{grid-column:1/3;display:flex;align-items:center;gap:22px;padding:0 20px;background:var(--bg2);border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);font-family:'JetBrains Mono',monospace}
+footer .g{color:var(--ok)}
+
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:1fr}}
+@media(max-width:800px){body{grid-template-columns:1fr}nav{flex-direction:row;overflow-x:auto;padding:8px}nav .sec,nav .sys{display:none}nav button{width:auto;white-space:nowrap}.kpis{grid-template-columns:repeat(2,1fr)}.topsearch,.user,#clock{display:none}}
 </style>
 </head>
 <body>
+
 <header>
-  <h1>🚌 Lahore Feeder Bus <span>ITMS</span> — Control Room (Phases I–VIII)</h1>
-  <div><span id="mode">SIMULATION</span> &nbsp; <span id="clock"></span></div>
+  <div class="brand">
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="15" rx="3"/><path d="M3 10h18M7 18v2M17 18v2"/><circle cx="8" cy="14.5" r="1" fill="#fff"/><circle cx="16" cy="14.5" r="1" fill="#fff"/></svg></div>
+    <h1>Lahore ITMS<small>Feeder Bus Operations Control Center</small></h1>
+  </div>
+  <div class="topsearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input placeholder="Search bus, route, driver, stop…"></div>
+  <div class="spacer"></div>
+  <span class="pill"><span class="dot"></span><span id="mode">SIMULATION</span></span>
+  <span class="pill" id="clock"></span>
+  <div class="user"><div class="av">OP</div><div class="nm">Operator<small>Shift A · PMA Control Room</small></div></div>
 </header>
+
 <nav>
-  <button data-view="dashboard" class="active">Dashboard</button>
-  <button data-view="live">Live Tracking</button>
-  <button data-view="routes">Routes</button>
-  <button data-view="fleet">Fleet</button>
-  <button data-view="alerts">Alerts</button>
+  <div class="sec">Operations</div>
+  <button data-view="dashboard" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>Dashboard</button>
+  <button data-view="live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.3 7-11a7 7 0 0 0-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Live Tracking</button>
+  <button data-view="alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg>Alerts</button>
+  <div class="sec">Network</div>
+  <button data-view="routes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M6 9v3a4 4 0 0 0 4 4h4"/></svg>Routes</button>
+  <button data-view="fleet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M3 10h18M7 17v2M17 17v2"/></svg>Fleet</button>
+  <div class="sys">
+    <b>System Status</b>
+    <div class="row"><span>AVL Gateway</span><span class="okt">● Online</span></div>
+    <div class="row"><span>Map Tiles</span><span class="okt">● OSM</span></div>
+    <div class="row"><span>Routing</span><span class="okt">● OSRM</span></div>
+    <div class="row"><span>Network</span><span>Phases I–VIII</span></div>
+  </div>
 </nav>
+
 <main>
+  <!-- DASHBOARD -->
   <section id="dashboard" class="view active">
+    <div class="ph"><div><h2>Operations Overview</h2><p>Real-time status of the Integrated Public Transport Network — 122 routes · 1,318 km · 1,579 buses</p></div>
+      <div><button class="btn">Export Report</button> <button class="btn primary">Dispatch Console</button></div></div>
     <div class="kpis" id="kpis"></div>
     <div class="grid">
-      <div class="card"><h3>Network Map</h3><div id="map"></div></div>
-      <div class="card"><h3>Recent Alerts</h3><div id="recentAlerts"></div></div>
+      <div class="card"><h3>Network Map<span class="right legend"><span><i style="background:#22c55e"></i>In service</span><span><i style="background:#f59e0b"></i>Delayed</span><span><i style="background:#ef4444"></i>Breakdown</span><span><i style="background:#8b9bbd;border-radius:50%"></i>Stop</span></span></h3><div id="map"></div></div>
+      <div class="card"><h3>Recent Alerts<span class="right"><span class="tag bad">LIVE</span></span></h3><div id="recentAlerts"></div></div>
     </div>
   </section>
+
+  <!-- LIVE -->
   <section id="live" class="view">
+    <div class="ph"><div><h2>Live Vehicle Tracking</h2><p>AVL positions updated every 2 seconds · click a bus for details</p></div></div>
     <div class="grid">
-      <div class="card"><h3>Live Buses</h3><div id="mapHost"></div></div>
-      <div class="card"><h3>Bus Positions</h3>
-        <select id="liveRoute"><option value="">All routes</option></select>
-        <div style="max-height:480px;overflow:auto"><table><thead><tr><th>Bus</th><th>Route</th><th>Speed</th><th>Status</th></tr></thead><tbody id="liveTable"></tbody></table></div>
+      <div class="card"><h3>Vehicle Positions</h3><div id="mapHost"></div></div>
+      <div class="card"><h3>Buses on Route<span class="right"><select id="liveRoute"><option value="">All routes</option></select></span></h3>
+        <div class="scroll"><table><thead><tr><th>Bus</th><th>Route</th><th>km/h</th><th>Status</th></tr></thead><tbody id="liveTable"></tbody></table></div>
       </div>
     </div>
   </section>
+
+  <!-- ROUTES -->
   <section id="routes" class="view">
-    <div class="card"><h3>All Routes — 122 routes · 1,318 km · 1,575 buses</h3>
-      <select id="phaseFilter"><option value="">All phases</option><option value="I">Phase-I</option><option value="II">Phase-II</option><option value="III">Phase-III</option><option value="IV">Phase-IV</option><option value="V">Phase-V</option><option value="VI">Phase-VI (Express)</option><option value="VII">Phase-VII (Periphery)</option><option value="VIII">Phase-VIII (Suburban)</option></select>
-      <table><thead><tr><th>ID</th><th>Route</th><th>Phase</th><th>Type</th><th>Bus</th><th>Km</th><th>RTT (min)</th><th>Headway</th><th>Buses</th><th>Via / Stops</th></tr></thead><tbody id="routesTable"></tbody></table>
+    <div class="ph"><div><h2>Route Network</h2><p>IPTN Lahore — Feeder, Express, Periphery and Suburban services</p></div></div>
+    <div class="card">
+      <div class="toolbar">
+        <select id="phaseFilter"><option value="">All phases</option><option value="I">Phase-I</option><option value="II">Phase-II</option><option value="III">Phase-III</option><option value="IV">Phase-IV</option><option value="V">Phase-V</option><option value="VI">Phase-VI · Express</option><option value="VII">Phase-VII · Periphery</option><option value="VIII">Phase-VIII · Suburban</option></select>
+        <span class="hint">Source: PMA route sheet · speeds 18 / 25 / 40 km/h · headway 5 / 15 min</span>
+      </div>
+      <div class="scroll"><table><thead><tr><th>ID</th><th>Route</th><th>Phase</th><th>Type</th><th>Bus</th><th>Km</th><th>RTT</th><th>Headway</th><th>Buses</th><th>Via / Stops</th></tr></thead><tbody id="routesTable"></tbody></table></div>
     </div>
   </section>
+
+  <!-- FLEET -->
   <section id="fleet" class="view">
-    <div class="card"><h3>Fleet</h3>
-      <input id="fleetSearch" placeholder="Search bus / route / driver">
-      <table><thead><tr><th>Bus</th><th>Type</th><th>Route</th><th>Driver</th><th>Trips</th><th>Km today</th><th>Status</th></tr></thead><tbody id="fleetTable"></tbody></table>
+    <div class="ph"><div><h2>Fleet Management</h2><p>Vehicle status, assignment and daily performance</p></div></div>
+    <div class="card">
+      <div class="toolbar"><input id="fleetSearch" placeholder="Search bus / route / driver…" style="min-width:280px"><span class="hint">Showing first 80 matches</span></div>
+      <div class="scroll"><table><thead><tr><th>Bus</th><th>Type</th><th>Route</th><th>Driver</th><th>Trips</th><th>Km today</th><th>Status</th></tr></thead><tbody id="fleetTable"></tbody></table></div>
     </div>
   </section>
+
+  <!-- ALERTS -->
   <section id="alerts" class="view">
-    <div class="card"><h3>Alert Log</h3>
-      <select id="alertFilter"><option value="">All</option><option>Bunching</option><option>Speeding</option><option>Off-route</option><option>Breakdown</option><option>Headway gap</option></select>
-      <table><thead><tr><th>Time</th><th>Type</th><th>Bus</th><th>Route</th><th>Detail</th><th>Severity</th></tr></thead><tbody id="alertsTable"></tbody></table>
+    <div class="ph"><div><h2>Incident & Alert Log</h2><p>Bunching, speeding, off-route, breakdown and headway violations</p></div></div>
+    <div class="card">
+      <div class="toolbar"><select id="alertFilter"><option value="">All types</option><option>Bunching</option><option>Speeding</option><option>Off-route</option><option>Breakdown</option><option>Headway gap</option></select><span class="hint">Last 100 events</span></div>
+      <div class="scroll"><table><thead><tr><th>Time</th><th>Type</th><th>Bus</th><th>Route</th><th>Detail</th><th>Severity</th></tr></thead><tbody id="alertsTable"></tbody></table></div>
     </div>
   </section>
 </main>
+
+<footer>
+  <span><span class="g">●</span> SYSTEM OK</span>
+  <span>PUNJAB MASS TRANSIT AUTHORITY · LAHORE</span>
+  <span>ITMS v0.3 · PROTOTYPE</span>
+  <span style="margin-left:auto">© 2026 maazshera123</span>
+</footer>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
