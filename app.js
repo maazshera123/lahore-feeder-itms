@@ -31,8 +31,7 @@ function pointAt(path, t) {
 
 function buildMap() {
   S.map = L.map('map', { zoomControl: true }).setView([31.54, 74.32], 11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap © CARTO' }).addTo(S.map);
-  S.routes.forEach(r => {
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', className: 'dark-tiles' }).addTo(S.map);  S.routes.forEach(r => {
     L.polyline(r.path, { color: r.color, weight: 2, opacity: .6 }).addTo(S.map).bindTooltip(`${r.id} ${r.name}`);
     r.path.forEach((p, i) => { if (i && i < r.path.length - 1) L.circleMarker(p, { radius: 2, color: r.color, fillOpacity: 1 }).addTo(S.map).bindTooltip(r.stops[i - 1]); });
   });
