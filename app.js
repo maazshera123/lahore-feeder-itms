@@ -1,40 +1,65 @@
-// Lahore Feeder Bus ITMS – frontend (works standalone on GitHub Pages; connects to backend if running)
+// Lahore Feeder Bus ITMS – frontend (real-road geometry via OSRM; standalone on GitHub Pages; backend optional)
 const TIME_SCALE = 60;          // 1 real sec = 60 sim sec
 const TICK_MS = 2000;
 const WS_URL = 'ws://localhost:3000';
+const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 const S = { routes: [], buses: [], alerts: [], map: null, markers: {}, view: 'dashboard', live: false };
 const COLORS = ['#38bdf8','#f472b6','#a3e635','#fb923c','#c084fc','#2dd4bf','#facc15','#f87171','#60a5fa','#34d399','#e879f9','#fbbf24','#4ade80','#f97316'];
 const DRIVERS = ['M. Aslam','Tariq Mehmood','Shahid Iqbal','Nadeem Khan','Imran Butt','Waqas Ali','Rizwan Ahmed','Asif Javed','Kashif Raza','Bilal Hussain'];
-const busSvg = c => <svg width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="2" width="18" height="18" rx="4" fill="${c}" stroke="#fff" stroke-width="1.5"/><rect x="6" y="5" width="12" height="7" rx="1" fill="#0b1220" opacity=".85"/><circle cx="7.5" cy="16" r="1.6" fill="#fff"/><circle cx="16.5" cy="16" r="1.6" fill="#fff"/><rect x="6" y="20" width="3" height="2.5" rx="1" fill="${c}"/><rect x="15" y="20" width="3" height="2.5" rx="1" fill="${c}"/></svg>;
+const busSvg = c => `<svg width="22" height="22" viewBox="0 0 24 24"><rect x="3" y="2" width="18" height="18" rx="4" fill="${c}" stroke="#fff" stroke-width="1.5"/><rect x="6" y="5" width="12" height="7" rx="1" fill="#0b1220" opacity=".85"/><circle cx="7.5" cy="16" r="1.6" fill="#fff"/><circle cx="16.5" cy="16" r="1.6" fill="#fff"/><rect x="6" y="20" width="3" height="2.5" rx="1" fill="${c}"/><rect x="15" y="20" width="3" height="2.5" rx="1" fill="${c}"/></svg>`;
+
 async function init() {
   const data = await (await fetch('routes.json')).json();
-  S.routes = data.routes.map((r, i) => ({ speed: 18, headway: 5, phase: '-', type: 'Feeder', ...r, color: COLORS[i % COLORS.length], path: buildPath(r) }));
+  S.routes = data.routes.map((r, i) => ({ speed: 18, headway: 5, phase: '-', type: 'Feeder', ...r, color: COLORS[i % COLORS.length] }));
+  mode.textContent = 'LOADING ROADS…';
+  await loadGeometry();
+  S.routes.forEach(r => { if (!r.path) r.path = straightPath(r); r.cum = cumulative(r.path); r.len = r.cum[r.cum.length - 1]; });
+  mode.textContent = 'SIMULATION';
   buildMap(); spawnBuses(); renderRoutes(); bindNav(); connectBackend();
   setInterval(tick, TICK_MS); setInterval(() => clock.textContent = new Date().toLocaleString('en-PK'), 1000);
   tick();
 }
 
-// Straight-line path with stops interpolated between endpoints (prototype; replace with real geometry)
-function buildPath(r) {
-  const n = r.stops.length + 1, p = [];
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, j = (i && i < n) ? (Math.sin(i * 7.3) * 0.004) : 0;
-    p.push([r.from[0] + (r.to[0] - r.from[0]) * t + j, r.from[1] + (r.to[1] - r.from[1]) * t - j]);
+// ---- Real-road geometry from OSRM (cached in localStorage) ----
+async function loadGeometry() {
+  let cache = {}; try { cache = JSON.parse(localStorage.getItem('itms_geom_v1') || '{}'); } catch (e) {}
+  const todo = S.routes.filter(r => !cache[r.id]); let idx = 0;
+  async function worker() {
+    while (idx < todo.length) {
+      const r = todo[idx++];
+      try {
+        const u = `${OSRM}${r.from[1]},${r.from[0]};${r.to[1]},${r.to[0]}?overview=full&geometries=geojson`;
+        const j = await (await fetch(u)).json();
+        if (j.routes && j.routes[0]) cache[r.id] = j.routes[0].geometry.coordinates.filter((_, k) => k % 2 === 0).map(c => [+c[1].toFixed(5), +c[0].toFixed(5)]);
+      } catch (e) { /* fallback to straight line */ }
+      mode.textContent = `LOADING ROADS… ${idx}/${todo.length}`;
+    }
   }
-  return p;
+  await Promise.all([0, 1, 2, 3].map(worker));
+  try { localStorage.setItem('itms_geom_v1', JSON.stringify(cache)); } catch (e) {}
+  S.routes.forEach(r => { if (cache[r.id] && cache[r.id].length > 1) r.path = cache[r.id]; });
 }
-function pointAt(path, t) {
-  const seg = Math.min(Math.floor(t * (path.length - 1)), path.length - 2), lt = t * (path.length - 1) - seg;
-  const a = path[seg], b = path[seg + 1];
-  return [a[0] + (b[0] - a[0]) * lt, a[1] + (b[1] - a[1]) * lt];
+function straightPath(r) { return [r.from, r.to]; }
+function km(a, b) { const dy = (b[0] - a[0]) * 111, dx = (b[1] - a[1]) * 111 * Math.cos(a[0] * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); }
+function cumulative(p) { const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + km(p[i - 1], p[i])); return c; }
+// position at fraction t (0..1) along the real path, by distance
+function pointAt(r, t) {
+  const d = Math.min(Math.max(t, 0), 1) * r.len, c = r.cum, p = r.path;
+  let lo = 0, hi = c.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= d) lo = m; else hi = m; }
+  const seg = c[hi] - c[lo] || 1, lt = (d - c[lo]) / seg;
+  return [p[lo][0] + (p[hi][0] - p[lo][0]) * lt, p[lo][1] + (p[hi][1] - p[lo][1]) * lt];
 }
 
 function buildMap() {
   S.map = L.map('map', { zoomControl: true }).setView([31.54, 74.32], 11);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', className: 'dark-tiles' }).addTo(S.map);  S.routes.forEach(r => {
-    L.polyline(r.path, { color: r.color, weight: 2, opacity: .6 }).addTo(S.map).bindTooltip(`${r.id} ${r.name}`);
-    r.path.forEach((p, i) => { if (i && i < r.path.length - 1) L.circleMarker(p, { radius: 2, color: r.color, fillOpacity: 1 }).addTo(S.map).bindTooltip(r.stops[i - 1]); });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap contributors', className: 'dark-tiles' }).addTo(S.map);
+  S.stopLayer = L.layerGroup().addTo(S.map);
+  S.routes.forEach(r => {
+    L.polyline(r.path, { color: r.color, weight: 3, opacity: .7 }).addTo(S.map).bindTooltip(`${r.id} ${r.name}`);
+    r.stops.forEach((s, i) => L.circleMarker(pointAt(r, (i + 1) / (r.stops.length + 1)), { radius: 3, color: r.color, fillColor: '#0b1220', fillOpacity: 1, weight: 2 }).addTo(S.stopLayer).bindTooltip(`${s} (${r.id})`));
   });
+  const toggleStops = () => { const z = S.map.getZoom(); if (z >= 13 && !S.map.hasLayer(S.stopLayer)) S.map.addLayer(S.stopLayer); if (z < 13 && S.map.hasLayer(S.stopLayer)) S.map.removeLayer(S.stopLayer); };
+  S.map.on('zoomend', toggleStops); toggleStops();
 }
 
 function spawnBuses() {
@@ -51,9 +76,10 @@ function spawnBuses() {
 function tick() {
   if (!S.live) simulate();
   S.buses.forEach(b => {
-    const r = S.routes.find(x => x.id === b.route), pos = pointAt(r.path, b.t);
+    const r = S.routes.find(x => x.id === b.route), pos = pointAt(r, b.t);
     if (!S.markers[b.id]) {
-S.markers[b.id] = L.marker(pos, { icon: L.divIcon({ className: '', html: busSvg(r.color), iconSize: [18, 18], iconAnchor: [9, 9] }) }).addTo(S.map);    }
+      S.markers[b.id] = L.marker(pos, { icon: L.divIcon({ className: '', html: busSvg(r.color), iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(S.map);
+    }
     S.markers[b.id].setLatLng(pos).bindTooltip(`${b.id} · ${r.id} · ${b.speed} km/h · ${b.status}`);
   });
   renderKPIs(); renderAlerts(); renderLive(); renderFleet();
@@ -65,7 +91,7 @@ function simulate() {
     const r = S.routes.find(x => x.id === b.route);
     if (b.status === 'Breakdown') { b.speed = 0; if (Math.random() < .05) b.status = 'In Service'; return; }
     b.speed = Math.max(0, Math.round(r.speed + (Math.random() - .5) * 14));
-    const d = b.speed * dtH; b.km += d; b.t += (d / r.km) * b.dir;
+    const d = b.speed * dtH; b.km += d; b.t += (d / r.len) * b.dir;
     if (b.t >= 1 || b.t <= 0) { b.t = Math.min(1, Math.max(0, b.t)); b.dir *= -1; b.trips++; }
     if (b.speed > r.speed + 10) addAlert('Speeding', b, `${b.speed} km/h (limit ${r.speed + 7})`, 'warn');
     if (Math.random() < .0005) { b.status = 'Breakdown'; addAlert('Breakdown', b, 'Driver reported mechanical fault', 'bad'); }
@@ -130,7 +156,7 @@ function connectBackend() {
     const ws = new WebSocket(WS_URL);
     ws.onopen = () => { S.live = true; mode.textContent = 'LIVE · backend'; mode.style.color = '#86efac'; };
     ws.onmessage = e => { const d = JSON.parse(e.data); d.buses?.forEach(u => Object.assign(S.buses.find(b => b.id === u.id) || {}, u)); d.alerts?.forEach(a => S.alerts.unshift({ ...a, time: new Date(a.time) })); };
-    ws.onclose = ws.onerror = () => { S.live = false; mode.textContent = 'SIMULATION'; };
+    ws.onclose = ws.onerror = () => { S.live = false; if (mode.textContent.startsWith('LIVE')) mode.textContent = 'SIMULATION'; };
   } catch { S.live = false; }
 }
 init();
